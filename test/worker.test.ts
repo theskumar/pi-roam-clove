@@ -26,7 +26,7 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const FILES = ["plugin.json", "package.json", "plugin.ts", "worker.ts", "clove.ts", "guard.ts"];
 const PATH = process.env.PATH;
 const CLOVE = `#!/bin/sh
-[ -e .broken ] && exit 1
+[ -e .broken ] && printf '{"managed":true,"root":"/"}' && exit 1
 [ -e .managed ] && printf '{"managed":true,"root":"%s"}' "$PWD" || printf '{"managed":false}'
 `;
 
@@ -60,8 +60,11 @@ afterEach(async () => {
 	}
 });
 
-/** The agent working in `folder`, asked to run `command`: what bash answered, and the clove section it got. */
-async function run(folder: string, command: string) {
+/** The agent working in `folder`, asked to run `command`: what it was answered, and the clove section it got. */
+const run = (folder: string, command: string) => call(folder, fauxToolCall("bash", { command }));
+
+/** The agent working in `folder`, making `toolCall`. */
+async function call(folder: string, toolCall: ReturnType<typeof fauxToolCall>) {
 	const machine = await t.host.root(async (ctx) => {
 		const one = await ctx.get(OneThing, { kind: ThisDevice.name });
 		// This device's one thing implements the machine interface.
@@ -75,10 +78,7 @@ async function run(folder: string, command: string) {
 		},
 		context,
 	);
-	h.respond([
-		fauxAssistantMessage([fauxToolCall("bash", { command })], { stopReason: "toolUse" }),
-		fauxAssistantMessage([fauxText("Done.")]),
-	]);
+	h.respond([fauxAssistantMessage([toolCall], { stopReason: "toolUse" }), fauxAssistantMessage([fauxText("Done.")])]);
 	assert.equal((await h.ask("Go.", context)).status, "done");
 	return { result: h.results()[0]!, section: h.sections().get("clove") };
 }
@@ -110,3 +110,27 @@ for (const folder of ["plain", "broken"])
 		assert.doesNotMatch(result.text, /Blocked/);
 		assert.match(result.text, /not a git repository/);
 	});
+
+it("says and blocks nothing without clove", async () => {
+	process.env.PATH = "/usr/bin:/bin";
+	const { result, section } = await run("managed", "git worktree add ../x");
+	assert.equal(section, undefined);
+	assert.match(result.text, /not a git repository/);
+});
+
+it("refuses a call a script makes", async () => {
+	const code = 'return await tools.bash({ command: "git worktree add ../x" });';
+	assert.match((await call("managed", fauxToolCall("codemode", { code }))).result.text, /Blocked `git worktree add`/);
+});
+
+it("runs a command that only mentions git worktree add", async () => {
+	assert.match((await run("managed", "echo 'use git worktree add'")).result.text, /^use git worktree add/);
+});
+
+it("keeps the hint while clove can't answer", async () => {
+	await run("managed", "echo hello");
+	await writeFile(join(own, "managed/.broken"), "");
+	h!.respond([fauxAssistantMessage([fauxText("Still here.")])]);
+	await h!.ask("Again.", context);
+	assert.match(h!.sections().get("clove") ?? "", /managed by clove/);
+});

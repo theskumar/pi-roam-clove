@@ -1,11 +1,22 @@
 {
 	"name": "theskumar-clove",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"description": "Pi Roam plugin: points agents to clove, and blocks git worktree add in repositories clove manages.",
+	"keywords": [
+		"pi-roam",
+		"pi-roam-plugin",
+		"pi",
+		"clove",
+		"git-worktree"
+	],
+	"author": "Saurabh Kumar",
+	"license": "MIT",
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/theskumar/pi-roam-clove.git"
 	},
+	"homepage": "https://github.com/theskumar/pi-roam-clove#readme",
+	"bugs": "https://github.com/theskumar/pi-roam-clove/issues",
 	"type": "module",
 	"engines": {
 		"node": ">=26.15.1"

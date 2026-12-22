@@ -1,6 +1,6 @@
 // The plugin on a session's worker, in every conversation: a prompt section that points the agent to clove where clove
 // manages the repository, and a gate that refuses `git worktree add` there. Both fail open: without an answer from
-// clove, nothing is said or blocked.
+// clove, nothing is blocked, and the prompt stays as it was.
 import { type Context, contribute, defineFacet } from "@earendil-works/pi-roam/v1";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -12,8 +12,8 @@ import {
 	ToolTask,
 } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessPlugins, SessionHarness, shownText } from "@earendil-works/pi-roam/v1/worker/harness";
-import { checkFolder } from "./clove.ts";
-import { refusal, worktreeAddFolder } from "./guard.ts";
+import { Clove } from "./clove.ts";
+import { refusal, worktreeAddFolders } from "./guard.ts";
 import { clovePlugin } from "./plugin.ts";
 
 /** The coding tools' bash, the same name in a script's nested calls. */
@@ -38,44 +38,55 @@ export default defineFacet((host) => {
 			const location = await open?.location(conversationKey(conversation), context);
 			return location === undefined ? undefined : open?.env(location, context);
 		};
+		const clove = new Clove();
 		part.contribute(HarnessPlugins, [
-			defineExtension({ name: clovePlugin.id("agent"), sections: [hint()], hooks: [gate(envOf)] }),
+			defineExtension({ name: clovePlugin.id("agent"), sections: [hint(clove)], hooks: [gate(clove, envOf)] }),
 		]);
 	});
 });
 
-/** The section: the hint in a managed repository. Without an answer it stays as shown last, for the prompt cache. */
-function hint() {
-	return section(SECTION, async ({ env, shown }, context) => {
+/**
+ * The section: the hint in a managed repository. Without an answer it stays as shown last, for the prompt cache, unless
+ * the conversation moved to another folder since.
+ */
+function hint(clove: Clove) {
+	/** The folder each conversation's last answer was about. */
+	const answered = new Map<ConversationId, string>();
+	return section(SECTION, async ({ conversationId, env, shown }, context) => {
+		if (env === undefined) return shownText(shown, SECTION);
+		const folder = `${env.id}\n${env.cwd}`;
 		try {
-			const check = env === undefined ? undefined : await checkFolder(env, env.cwd, context);
-			if (check !== undefined) return check.managed ? MANAGED_HINT : undefined;
+			const check = await clove.check(env, env.cwd, context);
+			if (check !== undefined) {
+				answered.set(conversationId, folder);
+				return check.managed ? MANAGED_HINT : undefined;
+			}
 		} catch {
 			context.abortSignal?.throwIfAborted();
 		}
-		return shownText(shown, SECTION);
+		return (answered.get(conversationId) ?? folder) === folder ? shownText(shown, SECTION) : undefined;
 	});
 }
 
 /** The gate on bash. It catches its own failures: Durable blocks a call whose gate throws. */
-function gate(envOf: EnvOf) {
+function gate(clove: Clove, envOf: EnvOf) {
 	return hook(ToolTask, {
 		beforeTool: async (call, api, context) => {
 			const { command } = call.arguments;
-			if (call.name !== BASH || typeof command !== "string") return undefined;
-			// Only a command that adds a worktree costs anything more.
-			if (worktreeAddFolder(command, "/", "/") === undefined) return undefined;
+			// Only a command that may add a worktree costs anything more.
+			if (call.name !== BASH || typeof command !== "string" || !command.includes("worktree")) return undefined;
 			try {
 				const env = await envOf(api.conversationId, context);
 				if (env === undefined) return undefined;
 				const home = await env.absolutePath("~", context);
-				const folder = worktreeAddFolder(command, env.cwd, home.ok ? home.value : "/")!;
-				const check = await checkFolder(env, folder, context);
-				return check?.managed ? { block: refusal(check.root) } : undefined;
+				for (const folder of worktreeAddFolders(command, env.cwd, home.ok ? home.value : "/")) {
+					const check = await clove.check(env, folder, context);
+					if (check?.managed) return { block: refusal(check.root) };
+				}
 			} catch {
 				context.abortSignal?.throwIfAborted();
-				return undefined;
 			}
+			return undefined;
 		},
 	});
 }

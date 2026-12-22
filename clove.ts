@@ -9,26 +9,44 @@ const OUTPUT_MAX = 10_000;
 /** `clove hook check`'s answer. */
 export type CloveCheck = { readonly managed: boolean; readonly root: string };
 
-/** What clove says of `folder`; `undefined` when it can't say (not installed, too slow, failed, no such folder). */
-export async function checkFolder(
-	env: ExecutionEnv,
-	folder: string,
-	context: Context,
-): Promise<CloveCheck | undefined> {
-	let stdout = "";
-	const ran = await env.exec(
-		["clove", "hook", "check"],
-		{
-			cwd: folder,
-			timeout: TIMEOUT_S,
-			onOutput: (text, _context, { stream }) => {
-				if (stream !== "stderr" && stdout.length < OUTPUT_MAX) stdout += text;
+/** How long a folder isn't asked about again after clove took too long there: every model request asks. */
+const SLOW_MS = 60_000;
+
+/** Asks clove about folders. */
+export class Clove {
+	/** Until when each folder where clove was slow isn't asked about, by its environment and path. */
+	readonly #slow = new Map<string, number>();
+	readonly #now: () => number;
+
+	constructor(now: () => number = Date.now) {
+		this.#now = now;
+	}
+
+	/**
+	 * What clove says of `folder`; `undefined` when it can't say (not installed, too slow now or a moment ago, failed,
+	 * no such folder). Throws only when `context` is cancelled.
+	 */
+	async check(env: ExecutionEnv, folder: string, context: Context): Promise<CloveCheck | undefined> {
+		const key = `${env.id}\n${folder}`;
+		if ((this.#slow.get(key) ?? 0) > this.#now()) return undefined;
+		this.#slow.delete(key);
+		let stdout = "";
+		const ran = await env.exec(
+			["clove", "hook", "check"],
+			{
+				cwd: folder,
+				timeout: TIMEOUT_S,
+				onOutput: (text, _context, { stream }) => {
+					if (stream !== "stderr" && stdout.length < OUTPUT_MAX) stdout += text;
+				},
 			},
-		},
-		context,
-	);
-	if (!ran.ok || ran.value.exitCode !== 0) return undefined;
-	return parseCheck(stdout, folder);
+			context,
+		);
+		context.abortSignal?.throwIfAborted();
+		if (ran.ok) return ran.value.exitCode === 0 ? parseCheck(stdout, folder) : undefined;
+		if (ran.error.code === "timeout") this.#slow.set(key, this.#now() + SLOW_MS);
+		return undefined;
+	}
 }
 
 /** `stdout` of `clove hook check` in `folder`; `undefined` when it isn't an answer. */

@@ -1,30 +1,38 @@
 # Clove
 
-Makes agents in Pi Roam use [clove](https://clove.fast) for worktrees. Pi Roam doesn't load Pi CLI extensions, so the
-one `clove agents install` writes has no effect there.
+A [Pi Roam](https://pi.dev/roam) plugin that makes agents use [clove](https://clove.fast) for worktrees. Pi Roam doesn't
+load Pi CLI extensions, so the one `clove agents install` writes has no effect there.
+
+## Install
+
+```sh
+pi-roam plugin install git:github.com/theskumar/pi-roam-clove
+```
+
+Or on the Plugins page: **Add plugin**, `git:github.com/theskumar/pi-roam-clove`. Add `@v0.2.0` to stay on a version.
+
+It needs `clove` on the `PATH` of the machine the agent works on. Tested with Pi Roam 1.10.0 and 1.11.0, and clove
+0.1.34.
+
+## What it does
 
 In a repository clove manages:
 
 - The agent's prompt says to run `clove new <branch> --json` instead of `git worktree add`.
 - A `git worktree add` in bash is refused, with the clove commands to run instead. The repository is the one the command
-  targets: `cd` and `git -C` are followed.
+  targets: `cd`, `git -C` and subshells are followed. Text that only mentions the command, such as a commit message,
+  passes.
 
-Other repositories are left alone. If clove is missing, fails or takes more than 3 seconds, nothing is said or blocked.
-
-## Install
-
-On the Plugins page, **Add plugin**: `git:github.com/theskumar/pi-roam-clove`. It needs `clove` on the `PATH` of the
-machine the agent works on.
-
-If installing its dependencies fails, check npm's `min-release-age`: it hides a Pi Roam release newer than that many
-days. Wait, or clone this repository, run `npm install --ignore-scripts --min-release-age=0` in it and add the folder
-as the plugin instead.
+Other repositories are left alone. If clove is missing, fails or takes more than 3 seconds, nothing is blocked and the
+prompt stays as it was. After a slow answer, clove isn't asked about that folder for a minute.
 
 ## Limits
 
-- The guard reads the command's text. An alias, a script or a folder in a variable (other than `$HOME`) gets past it.
+- The guard reads the command's text. A script or a git alias gets past it, and so does a folder it can't know: a
+  variable set elsewhere, or another command's output (`$(pwd)` and `$(git rev-parse --show-toplevel)` are known).
 - It has no clove tools of its own and no PR alerts, which the Pi CLI extension has. Agents run the `clove` command.
 - Worktrees that already exist stay as they are. `clove adopt` turns one into a clone.
+- To turn it off, switch the plugin off on the Plugins page.
 
 ## Develop
 
@@ -34,3 +42,10 @@ npm run format
 npm run check
 npm test
 ```
+
+Keep `package-lock.json` committed: without it, installing from git fails where npm's `min-release-age` hides the newest
+Pi Roam.
+
+## License
+
+[MIT](LICENSE)
