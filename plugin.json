@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "theskumar.clove",
+	"version": "0.1.0",
+	"title": "Clove",
+	"description": "Points agents to clove in repositories clove manages, and blocks git worktree add there.",
+	"requires": ["pi.harness"]
+}
