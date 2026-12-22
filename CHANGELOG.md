@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.1]
+
+### Fixed
+
+- Installing works with npm's `engine-strict` set and a Node older than 26.15.1. The plugin runs in Pi Roam's own Node.
+
 ## [0.2.0]
 
 ### Changed
@@ -14,7 +20,7 @@
   `cd "$(git rev-parse --show-toplevel)"` and the second `git worktree add` of a command no longer get through.
 - A `cd` in a subshell no longer counts after it.
 - The prompt drops the clove hint when a conversation moves to a folder clove can't answer for.
-- Installing from git works with npm's `min-release-age` set.
+- Installing from git no longer fails on npm's `min-release-age`.
 
 ### Added
 

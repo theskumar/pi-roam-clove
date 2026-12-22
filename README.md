@@ -9,7 +9,7 @@ load Pi CLI extensions, so the one `clove agents install` writes has no effect t
 pi-roam plugin install git:github.com/theskumar/pi-roam-clove
 ```
 
-Or on the Plugins page: **Add plugin**, `git:github.com/theskumar/pi-roam-clove`. Add `@v0.2.0` to stay on a version.
+Or on the Plugins page: **Add plugin**, `git:github.com/theskumar/pi-roam-clove`. Add `@v0.2.1` to stay on a version.
 
 It needs `clove` on the `PATH` of the machine the agent works on. Tested with Pi Roam 1.10.0 and 1.11.0, and clove
 0.1.34.
@@ -36,6 +36,8 @@ prompt stays as it was. After a slow answer, clove isn't asked about that folder
 
 ## Develop
 
+The checks and tests need Node 26.15.1 or newer.
+
 ```sh
 npm install --ignore-scripts
 npm run format
@@ -44,7 +46,8 @@ npm test
 ```
 
 Keep `package-lock.json` committed: without it, installing from git fails where npm's `min-release-age` hides the newest
-Pi Roam.
+Pi Roam. Leave `engines` out of `package.json`: Pi Roam installs with the machine's Node, which `engine-strict` would hold
+to it, and runs the plugin in its own.
 
 ## License
 
