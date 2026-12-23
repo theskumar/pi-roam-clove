@@ -49,6 +49,11 @@ Keep `package-lock.json` committed: without it, installing from git fails where 
 Pi Roam. Leave `engines` out of `package.json`: Pi Roam installs with the machine's Node, which `engine-strict` would hold
 to it, and runs the plugin in its own.
 
+## More plugins
+
+Looking for more Pi Roam plugins? [Pi Roam Directory](https://github.com/exomoon0/pi-roam-directory) is a categorized
+list of community plugins, this one included. Thanks to [@exomoon0](https://github.com/exomoon0) for keeping it.
+
 ## License
 
 [MIT](LICENSE)
